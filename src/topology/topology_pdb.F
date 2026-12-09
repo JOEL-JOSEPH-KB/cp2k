@@ -110,8 +110,8 @@ CONTAINS
       CHARACTER(LEN=default_path_length)                 :: line
       CHARACTER(LEN=default_string_length)               :: record, root_mol_name, strtmp
       INTEGER                                            :: handle, id0, inum_mol, istat, iw, natom, &
-                                                            newsize
-      LOGICAL                                            :: my_end
+                                                            newsize, num_models
+      LOGICAL                                            :: has_altloc, my_end
       REAL(KIND=dp)                                      :: pfactor
       TYPE(atom_info_type), POINTER                      :: atom_info
       TYPE(cp_logger_type), POINTER                      :: logger
@@ -148,6 +148,8 @@ CONTAINS
 
       natom = 0
       inum_mol = 1
+      num_models = 0
+      has_altloc = .FALSE.
       WRITE (UNIT=root_mol_name, FMT='(A3,I0)') "MOL", inum_mol
       DO
          line = ""
@@ -177,6 +179,7 @@ CONTAINS
 
          SELECT CASE (record)
          CASE ("ATOM", "HETATM")
+            IF (line(17:17) /= " ") has_altloc = .TRUE.
             READ (UNIT=line(13:16), FMT=*) strtmp
             atom_info%id_atmname(natom) = str2id(s2s(strtmp))
             READ (UNIT=line(18:20), FMT=*, IOSTAT=istat) strtmp
@@ -250,10 +253,19 @@ CONTAINS
             IF (iw > 0) WRITE (UNIT=iw, FMT=*) TRIM(line)
          CASE ("END")
             EXIT
+         CASE ("MODEL")
+            num_models = num_models + 1
          CASE DEFAULT
          END SELECT
       END DO
       CALL parser_release(parser)
+
+      IF (has_altloc) THEN
+         CPWARN("PDB input contains alternate atom locations, which are read as separate atoms.")
+      END IF
+      IF (num_models > 1) THEN
+         CPWARN("PDB input contains multiple models, which are read together as one structure.")
+      END IF
 
       CALL reallocate(atom_info%id_molname, 1, natom)
       CALL reallocate(atom_info%id_resname, 1, natom)
